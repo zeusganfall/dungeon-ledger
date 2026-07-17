@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.parcel-cache/
+.vite/
+/home/jules/verification/
+# Playwright and Python files if needed
+__pycache__/
+.pytest_cache/
