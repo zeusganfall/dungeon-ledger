@@ -6,6 +6,7 @@ import { makeMonster } from "../data/monsters.js";
 import { WEAPONS, ARMORS, POTIONS } from "../data/items.js";
 import { rand, randi, pick, clamp, esc } from "../utils/math.js";
 import { combatSystem } from "./CombatSystem.js";
+import { legacySystem } from "./LegacySystem.js";
 
 export class ExplorationSystem {
   constructor() {
@@ -21,6 +22,22 @@ export class ExplorationSystem {
     engine.logHTML(`<div class="room-heading">Floor ${engine.player.floor} — Room ${engine.roomIndex + 1} of ${engine.roomsThisFloor}</div>`);
 
     const lastRoom = engine.isBossFloor && engine.roomIndex === engine.roomsThisFloor - 1;
+
+    // Check for a Skeleton encounter if legacy records exist and it's not the final boss room
+    const records = legacySystem.getLegacyRecords();
+    const SKELETON_CHANCE = 0.12; // Tunable constant, 12% chance per room
+    if (records.length > 0 && !lastRoom && Math.random() < SKELETON_CHANCE) {
+      const currentFloor = engine.player.floor;
+      const matchingRecord = legacySystem.getRandomRecord((r) => Math.abs(r.floorReached - currentFloor) <= 2);
+      if (matchingRecord) {
+        engine.activeSkeleton = matchingRecord;
+        engine.skeletonInspected = false;
+        engine.setScreen("skeleton");
+        engine.log(`You discover a Skeleton. It lies slumped against the stone wall.`, "sys");
+        return;
+      }
+    }
+
     if (lastRoom) {
       const boss = makeMonster(engine.player.floor, true);
       combatSystem.beginCombat(engine, boss);
@@ -40,6 +57,84 @@ export class ExplorationSystem {
     } else {
       this.eventEmpty(engine);
     }
+  }
+
+  inspectSkeleton(engine) {
+    const record = engine.activeSkeleton;
+    if (!record) return;
+
+    engine.skeletonInspected = true;
+
+    // Log the skeleton's details
+    engine.logHTML(`
+      <div style="border-left: 2px solid var(--torch); padding-left: 10px; margin: 8px 0; font-family:var(--font-display);">
+        <b style="color:var(--torch)">${esc(record.name)}</b><br/>
+        Reached Floor ${record.floorReached}<br/>
+        Killed by ${esc(record.causeOfDeath)}
+      </div>
+    `);
+
+    // Let's generate the loot!
+    // 1-2 items from the record's inventory/equipped snapshot plus always a Journal.
+    const candidates = [];
+
+    // Add equipped weapon
+    if (record.equipped && record.equipped.weapon) {
+      candidates.push({ kind: "weapon", ...record.equipped.weapon });
+    }
+    // Add equipped armor
+    if (record.equipped && record.equipped.armor) {
+      candidates.push({ kind: "armor", ...record.equipped.armor });
+    }
+    // Add inventory items
+    if (Array.isArray(record.inventory)) {
+      record.inventory.forEach((item) => {
+        if (item.kind === "weapon" || item.atk !== undefined) {
+          candidates.push({ kind: "weapon", ...item });
+        } else if (item.kind === "armor" || item.def !== undefined) {
+          candidates.push({ kind: "armor", ...item });
+        } else if (item.kind === "potion" || item.heal !== undefined) {
+          candidates.push({ kind: "potion", ...item });
+        }
+      });
+    }
+
+    // Determine number of items to recover (1 or 2)
+    // If no candidates exist, we'll just recover the Journal.
+    const numToRecover = candidates.length > 0 ? (Math.random() < 0.5 ? 1 : 2) : 0;
+    const actualNum = Math.min(numToRecover, candidates.length);
+
+    // Pick unique indices from candidates
+    const pickedItems = [];
+    const availableIndices = Array.from({ length: candidates.length }, (_, i) => i);
+    for (let i = 0; i < actualNum; i++) {
+      const idxOfIndex = Math.floor(Math.random() * availableIndices.length);
+      const pickedIndex = availableIndices.splice(idxOfIndex, 1)[0];
+      pickedItems.push(candidates[pickedIndex]);
+    }
+
+    // Add the picked items to the player's inventory
+    pickedItems.forEach((item) => {
+      let lootedItem;
+      if (item.kind === "weapon" || item.kind === "armor") {
+        lootedItem = legacySystem.makeLegacyItem(item, record.name);
+      } else {
+        lootedItem = JSON.parse(JSON.stringify(item));
+      }
+      engine.player.inventory.push(lootedItem);
+      engine.log(`You recover: ${esc(lootedItem.name)}`, "loot");
+    });
+
+    // Plus, always, a Journal item
+    const journalItem = {
+      kind: "journal",
+      name: `${record.name}'s Journal`,
+      journalEntry: record.journalEntry,
+    };
+    engine.player.inventory.push(journalItem);
+    engine.log(`You find: ${esc(journalItem.name)}`, "loot");
+
+    engine.emitStateChange();
   }
 
   eventTreasure(engine) {

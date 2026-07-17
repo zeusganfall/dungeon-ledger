@@ -6,16 +6,19 @@
 import { eventBus } from "./EventBus.js";
 import { WEAPONS, ARMORS, POTIONS } from "../data/items.js";
 import { randi } from "../utils/math.js";
+import { generateHeroName, generateHeroClass } from "../data/names.js";
 
 export class GameEngine {
   constructor() {
     this._player = null;
     this._monster = null;
-    this._screen = "title"; // title | explore | combat | gameover | highscores
+    this._screen = "title"; // title | explore | combat | gameover | highscores | deathlog | skeleton
     this._roomIndex = 0;
     this._roomsThisFloor = 0;
     this._isBossFloor = false;
     this._logMessages = [];
+    this.activeSkeleton = null;
+    this.skeletonInspected = false;
   }
 
   // --- Getters ---
@@ -30,6 +33,8 @@ export class GameEngine {
   // --- Actions & Mutations ---
   startNewGame() {
     this._player = {
+      name: generateHeroName(),
+      className: generateHeroClass(),
       level: 1,
       xp: 0,
       xpToNext: 25,
@@ -49,6 +54,8 @@ export class GameEngine {
     };
     this._monster = null;
     this._screen = "explore";
+    this.activeSkeleton = null;
+    this.skeletonInspected = false;
     this.clearLog();
     this.setupFloor();
     this.emitStateChange();

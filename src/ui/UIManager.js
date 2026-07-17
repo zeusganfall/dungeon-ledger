@@ -8,6 +8,7 @@ import { LogView } from "./LogView.js";
 import { StatBarView } from "./StatBarView.js";
 import { ActionsView } from "./ActionsView.js";
 import { InventoryView } from "./InventoryView.js";
+import { DeathLogView } from "./DeathLogView.js";
 import { highScoreSystem } from "../systems/HighScoreSystem.js";
 import { explorationSystem } from "../systems/ExplorationSystem.js";
 import { combatSystem } from "../systems/CombatSystem.js";
@@ -21,6 +22,7 @@ export class UIManager {
     this.statBarView = new StatBarView();
     this.actionsView = new ActionsView();
     this.inventoryView = new InventoryView(engine);
+    this.deathLogView = new DeathLogView();
 
     this.currentScreen = null;
 
@@ -90,6 +92,8 @@ export class UIManager {
           </table>
         `);
       }
+    } else if (screen === "deathlog") {
+      this.deathLogView.render(engine);
     }
   }
 
@@ -102,12 +106,16 @@ export class UIManager {
             primary: true,
             onClick: () => {
               engine.startNewGame();
-              engine.log("You light a torch and step past the threshold. The door seals behind you. There is only one way now — down.", "sys");
+              engine.log(`You light a torch and step past the threshold as ${engine.player.name}, the ${engine.player.className}. The door seals behind you.`, "sys");
             },
           },
           {
             label: "View the Ledger (High Scores)",
             onClick: () => engine.setScreen("highscores"),
+          },
+          {
+            label: "View Death Log (Past Runs)",
+            onClick: () => engine.setScreen("deathlog"),
           },
         ],
         2
@@ -123,6 +131,46 @@ export class UIManager {
         ],
         1
       );
+    } else if (screen === "deathlog") {
+      this.actionsView.renderActions(
+        [
+          {
+            label: "Back",
+            primary: true,
+            onClick: () => engine.setScreen("title"),
+          },
+        ],
+        1
+      );
+    } else if (screen === "skeleton") {
+      if (!engine.skeletonInspected) {
+        this.actionsView.renderActions(
+          [
+            {
+              label: "Inspect",
+              primary: true,
+              onClick: () => {
+                explorationSystem.inspectSkeleton(engine);
+              },
+            },
+          ],
+          1
+        );
+      } else {
+        this.actionsView.renderActions(
+          [
+            {
+              label: "Continue",
+              primary: true,
+              onClick: () => {
+                engine.setScreen("explore");
+                explorationSystem.advanceRoom(engine);
+              },
+            },
+          ],
+          1
+        );
+      }
     } else if (screen === "explore") {
       const player = engine.player;
       const isFloorCleared = engine.roomIndex >= engine.roomsThisFloor;
@@ -213,12 +261,16 @@ export class UIManager {
             primary: true,
             onClick: () => {
               engine.startNewGame();
-              engine.log("You light a torch and step past the threshold. The door seals behind you. There is only one way now — down.", "sys");
+              engine.log(`You light a torch and step past the threshold as ${engine.player.name}, the ${engine.player.className}. The door seals behind you.`, "sys");
             },
           },
           {
             label: "View the Ledger",
             onClick: () => engine.setScreen("highscores"),
+          },
+          {
+            label: "View Death Log",
+            onClick: () => engine.setScreen("deathlog"),
           },
         ],
         2

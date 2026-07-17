@@ -8,6 +8,7 @@ import { WEAPONS, ARMORS, POTIONS } from "../data/items.js";
 import { rand, clamp, esc } from "../utils/math.js";
 import { inventorySystem } from "./InventorySystem.js";
 import { highScoreSystem } from "./HighScoreSystem.js";
+import { legacySystem } from "./LegacySystem.js";
 
 export class CombatSystem {
   constructor() {
@@ -271,6 +272,9 @@ export class CombatSystem {
    * Handle player death in combat.
    */
   handleDeath(engine, cause) {
+    // Record death to the legacy system before transitioning screen
+    legacySystem.recordDeath(engine, cause);
+
     engine.setScreen("gameover");
     engine.divider();
     engine.logHTML(`<div class="line warn">You collapse. The dungeon claims another hero.</div>`);
