@@ -4,6 +4,7 @@
 
 import { esc } from "../utils/math.js";
 import { inventorySystem } from "../systems/InventorySystem.js";
+import { legacySystem } from "../systems/LegacySystem.js";
 
 export class InventoryView {
   constructor(engine) {
@@ -80,6 +81,9 @@ export class InventoryView {
           } else if (item.kind === "potion") {
             desc = item.desc || `Heals ${item.heal} HP`;
             actionsHtml = `<button data-idx="${idx}" data-act="use">Drink</button>`;
+          } else if (item.kind === "journal") {
+            desc = "A leather-bound journal.";
+            actionsHtml = `<button data-idx="${idx}" data-act="read">Read</button>`;
           }
           return `
           <div class="item-row">
@@ -96,7 +100,7 @@ export class InventoryView {
 
     this.invBody.innerHTML = html;
 
-    // Attach click listeners to equip and use actions
+    // Attach click listeners to equip, use, and read actions
     this.invBody.querySelectorAll("button[data-act]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = parseInt(btn.getAttribute("data-idx"), 10);
@@ -106,6 +110,8 @@ export class InventoryView {
           inventorySystem.equipItem(this.engine, idx);
         } else if (act === "use") {
           inventorySystem.usePotion(this.engine, idx);
+        } else if (act === "read") {
+          legacySystem.readJournal(this.engine, idx);
         }
 
         this.render();

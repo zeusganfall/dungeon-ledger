@@ -46,9 +46,11 @@ dungeon-ledger/
 │   │   ├── CombatSystem.js   # Handles dice roll math, battle loops, and level-ups
 │   │   ├── ExplorationSystem.js # Room progression, random events, traps, and treasure
 │   │   ├── HighScoreSystem.js # Read/Write of scores to browser LocalStorage
-│   │   └── InventorySystem.js # Handles Satchel & Steel equip/potion logic
+│   │   ├── InventorySystem.js # Handles Satchel & Steel equip/potion logic
+│   │   └── LegacySystem.js    # Records, persists, and retrieves dead hero data
 │   ├── ui/
 │   │   ├── ActionsView.js    # Standardised and custom action button rendering
+│   │   ├── DeathLogView.js   # Renders table of past run records
 │   │   ├── InventoryView.js  # Modal popup rendering for equipment/potions satchel
 │   │   ├── LogView.js        # Scrolling retro status print log
 │   │   ├── StatBarView.js    # Statistics bar showing HP/Focus/Level progress
@@ -79,7 +81,7 @@ dungeon-ledger/
   - **Properties & Getters:**
     - `player`: Player level, HP, XP, gear, and inventory list.
     - `monster`: Current active battle adversary.
-    - `screen`: Current view screen (`"title" | "explore" | "combat" | "gameover" | "highscores"`).
+    - `screen`: Current view screen (`"title" | "explore" | "combat" | "gameover" | "highscores" | "deathlog" | "skeleton"`).
     - `roomIndex`, `roomsThisFloor`, `isBossFloor`.
   - **Core Methods:**
     - `startNewGame()`: Resets stats, generates first floor rooms, transitions to exploration.
@@ -112,6 +114,15 @@ dungeon-ledger/
 - **`HighScoreSystem.js`**
   - **Responsibility:** Saves and reads high scores directly into LocalStorage under `dungeonLedgerHighScores`.
 
+- **`LegacySystem.js`**
+  - **Responsibility:** Records, persists, and retrieves dead hero data (Death Records) directly into LocalStorage under `dungeonLedgerLegacy`. Manages cross-run features such as skeleton discoveries and readable journals.
+  - **Key Methods:**
+    - `recordDeath(engine, cause)`: Builds a Death Record from active engine state and appends it to the stored legacy list.
+    - `getLegacyRecords()`: Returns all stored records, capped at 50.
+    - `getRandomRecord(filterFn?)`: Returns a random past record, optionally filtered (e.g. by floor proximity), for use by encounters.
+    - `readJournal(engine, idx)`: Logs the flavor text of a journal item.
+    - `makeLegacyItem(baseItem, heroName)`: Renames a base weapon or armor with the possessive variant of the hero's name.
+
 ---
 
 ## 4. Data Flow
@@ -132,6 +143,16 @@ Data flows reactively and unidirectionally in response to player choices:
                                  │
                                  ▼
                          [UIManager / Views] (Redraws DOM components)
+```
+
+### Cross-Run Data Flow (Legacy Phase 2)
+In Phase 2, character death generates a persistent **Death Record** which is saved to `localStorage`. In future runs, `ExplorationSystem` queries these records to spawn **Skeleton Encounters**, transferring legacy items and journals into the player's active inventory:
+
+```
+[Active Hero Death] ──► [LegacySystem.recordDeath] ──► [LocalStorage]
+                                                            │
+                                                            ▼ (Next Run)
+[Active Inventory] ◄── [Inspect Skeleton] ◄── [ExplorationSystem Query]
 ```
 
 ---
@@ -173,6 +194,22 @@ Here is how future AI-assisted developments can add key systems:
 ### Adding a New Game Mode (e.g. "Endless Arena")
 1. Open `src/core/GameEngine.js` and expand screen options: `title | explore | combat | gameover | highscores | arena`.
 2. Create `src/systems/ArenaSystem.js` to handle wave spawning, and add corresponding renderer controls in `src/ui/UIManager.js`.
+
+### Adding a New Legacy-Aware Encounter (e.g. "Hero's Ghost")
+1. In `src/systems/ExplorationSystem.js`, register a new encounter type or branch inside `exploreRoom(engine)`:
+   ```javascript
+   const records = legacySystem.getLegacyRecords();
+   if (records.length > 0 && Math.random() < 0.05) {
+     const ghostRecord = legacySystem.getRandomRecord();
+     // Set screen and state for Ghost Encounter
+     engine.setScreen("ghost");
+     engine.activeGhost = ghostRecord;
+     engine.log(`A spectral figure rises: the ghost of ${ghostRecord.name}!`, "warn");
+     engine.emitStateChange();
+   }
+   ```
+2. In `src/ui/UIManager.js`'s `renderActionsForScreen`, define custom buttons (e.g., "Exorcise", "Commune") and link them to system action callbacks.
+3. Handle rewards or state changes by calling `engine.emitStateChange()`.
 
 ---
 
